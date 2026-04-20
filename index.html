@@ -1,0 +1,1842 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sutton Capital — Workflow Builder</title>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Sora:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #080a0d;
+  --s1: #0e1117;
+  --s2: #141820;
+  --s3: #1c2333;
+  --border: #1f2736;
+  --border2: #2d3a52;
+  --gold: #d4a853;
+  --gold2: #f0c97a;
+  --gold-bg: rgba(212,168,83,0.1);
+  --blue: #3b82f6;
+  --green: #22c55e;
+  --orange: #f97316;
+  --purple: #a855f7;
+  --red: #ef4444;
+  --cyan: #06b6d4;
+  --pink: #ec4899;
+  --text: #e2e8f0;
+  --muted: #64748b;
+  --muted2: #94a3b8;
+  --node-w: 240px;
+}
+* { margin:0; padding:0; box-sizing:border-box; }
+body { background:var(--bg); color:var(--text); font-family:'Sora',sans-serif; height:100vh; overflow:hidden; display:flex; flex-direction:column; }
+
+/* ── TOPBAR ── */
+.topbar {
+  display:flex; align-items:center; gap:12px;
+  padding:10px 20px;
+  background:rgba(8,10,13,0.96);
+  border-bottom:1px solid var(--border);
+  flex-shrink:0; z-index:200;
+}
+.logo { font-family:'Bebas Neue',sans-serif; font-size:18px; letter-spacing:4px; color:var(--gold); }
+.logo-sub { font-size:9px; color:var(--muted); font-family:'JetBrains Mono',monospace; letter-spacing:2px; display:block; margin-top:-2px; }
+.topbar-actions { display:flex; gap:8px; margin-left:auto; align-items:center; }
+.btn { padding:7px 14px; border-radius:7px; font-size:12px; font-weight:600; cursor:pointer; border:1px solid; transition:all .15s; font-family:'Sora',sans-serif; letter-spacing:.3px; }
+.btn-primary { background:var(--gold); color:#080a0d; border-color:var(--gold); }
+.btn-primary:hover { background:var(--gold2); }
+.btn-ghost { background:transparent; color:var(--muted2); border-color:var(--border2); }
+.btn-ghost:hover { color:var(--text); border-color:var(--muted); }
+.btn-danger { background:rgba(239,68,68,.1); color:var(--red); border-color:rgba(239,68,68,.3); }
+.btn-danger:hover { background:rgba(239,68,68,.2); }
+.saved-badge { font-size:10px; color:var(--green); font-family:'JetBrains Mono',monospace; opacity:0; transition:opacity .5s; }
+.saved-badge.show { opacity:1; }
+
+/* ── TOOLBAR ── */
+.toolbar {
+  display:flex; align-items:center; gap:8px;
+  padding:8px 20px;
+  background:var(--s1);
+  border-bottom:1px solid var(--border);
+  flex-shrink:0; flex-wrap:wrap;
+}
+.toolbar-label { font-size:10px; color:var(--muted); font-family:'JetBrains Mono',monospace; letter-spacing:2px; margin-right:4px; }
+.color-chip { width:22px; height:22px; border-radius:6px; cursor:pointer; border:2px solid transparent; transition:all .15s; flex-shrink:0; }
+.color-chip:hover, .color-chip.active { border-color:white; transform:scale(1.15); }
+.toolbar-sep { width:1px; height:24px; background:var(--border); margin:0 4px; }
+
+/* ── CANVAS ── */
+.canvas-wrap { flex:1; overflow:hidden; position:relative; }
+.canvas {
+  position:absolute; inset:0;
+  overflow:auto;
+  cursor:default;
+}
+.canvas-inner {
+  position:relative;
+  min-width:2400px; min-height:1800px;
+}
+
+/* Grid bg */
+.canvas-inner::before {
+  content:'';
+  position:absolute; inset:0;
+  background-image:
+    linear-gradient(rgba(45,107,228,.04) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(45,107,228,.04) 1px, transparent 1px);
+  background-size:32px 32px;
+  pointer-events:none;
+}
+
+/* SVG connections */
+.connections-svg {
+  position:absolute; inset:0;
+  width:100%; height:100%;
+  pointer-events:none; z-index:15;
+  overflow:visible;
+}
+.connections-svg .conn-group {
+  pointer-events:all;
+}
+.connections-svg .conn-group path.conn-line {
+  pointer-events:none;
+}
+
+/* ── NODE ── */
+.node {
+  position:absolute;
+  width:var(--node-w);
+  background:var(--s1);
+  border:1.5px solid var(--border2);
+  border-radius:14px;
+  z-index:10;
+  transition:box-shadow .2s;
+  user-select:none;
+}
+.node:hover { z-index:20; }
+.node.dragging { opacity:.85; z-index:100; box-shadow:0 20px 60px rgba(0,0,0,.5); }
+.node.selected { z-index:50; }
+
+.node-header {
+  padding:13px 14px 10px;
+  border-radius:12px 12px 0 0;
+  cursor:grab; display:flex; align-items:flex-start; gap:10px;
+}
+.node-header:active { cursor:grabbing; }
+.node-emoji { font-size:20px; flex-shrink:0; line-height:1; }
+.node-title-area { flex:1; min-width:0; }
+.node-name {
+  font-family:'Bebas Neue',sans-serif; font-size:15px; letter-spacing:2px; line-height:1.1;
+  cursor:text;
+}
+.node-name:focus { outline:none; }
+.node-sub { font-size:10px; color:var(--muted); font-family:'JetBrains Mono',monospace; margin-top:2px; }
+.node-sub:focus { outline:none; }
+.node-actions { display:flex; gap:4px; transition:opacity .15s; flex-shrink:0; align-items:center; }
+.node-btn { width:22px; height:22px; border-radius:5px; border:none; background:var(--s3); color:var(--muted); cursor:pointer; font-size:11px; display:flex; align-items:center; justify-content:center; transition:all .15s; opacity:0; }
+.node:hover .node-btn { opacity:1; }
+.node-btn:hover { background:var(--border2); color:var(--text); }
+.node-btn.del:hover { background:rgba(239,68,68,.2); color:var(--red); }
+
+/* Tabs */
+.node-tabs { display:flex; border-bottom:1px solid var(--border); padding:0 6px; gap:1px; overflow-x:auto; scrollbar-width:none; }
+.node-tabs::-webkit-scrollbar { display:none; }
+
+/* Tab wrapper holds the btn + micro-actions */
+.tab-wrap {
+  position:relative; display:flex; align-items:center;
+  flex-shrink:0;
+}
+.tab-wrap .tab-actions {
+  display:none; gap:1px; align-items:center;
+  position:absolute; top:1px; right:0;
+  background:var(--s2); border-radius:4px;
+  padding:1px 2px; z-index:50;
+}
+.tab-wrap:hover .tab-actions { display:flex; }
+
+.tab-btn {
+  padding:5px 8px; font-size:10px; font-weight:600; cursor:pointer;
+  border:none; background:none; color:var(--muted);
+  border-bottom:2px solid transparent; margin-bottom:-1px;
+  font-family:'Sora',sans-serif; transition:all .15s; letter-spacing:.3px;
+  white-space:nowrap; padding-right:4px;
+}
+.tab-btn.active { color:var(--text); border-bottom-color:currentColor; }
+.tab-btn.add-tab { color:var(--muted); font-size:14px; padding:4px 8px; flex-shrink:0; }
+.tab-btn.add-tab:hover { color:var(--gold); }
+
+/* Tiny rename/delete buttons on tab hover */
+.tab-micro {
+  width:14px; height:14px; border-radius:3px; border:none;
+  cursor:pointer; font-size:9px; display:flex; align-items:center;
+  justify-content:center; transition:all .12s;
+  background:var(--s3); color:var(--muted); line-height:1;
+  flex-shrink:0;
+}
+.tab-micro:hover { color:var(--text); background:var(--border2); }
+.tab-micro.del-tab:hover { background:rgba(239,68,68,.2); color:var(--red); }
+
+/* ── NODE COLLAPSE ── */
+.node.collapsed .node-tabs,
+.node.collapsed .tab-content,
+.node.collapsed .node-body { display:none !important; }
+.node.collapsed { border-radius:12px !important; }
+.node.collapsed .node-header { border-radius:10px; }
+
+.collapse-btn {
+  width:18px; height:18px; border-radius:4px; border:none;
+  background:var(--s3); color:var(--muted); cursor:pointer;
+  font-size:10px; display:flex; align-items:center; justify-content:center;
+  transition:all .15s; flex-shrink:0; line-height:1;
+}
+.collapse-btn:hover { background:var(--border2); color:var(--text); }
+.node.collapsed .collapse-btn { color:var(--gold); background:var(--gold-bg); }
+
+/* ── EXPANDABLE TAB SECTIONS ── */
+.tab-section {
+  border-bottom:1px solid var(--border);
+}
+.tab-section:last-child { border-bottom:none; }
+
+.tab-section-header {
+  display:flex; align-items:center; gap:8px;
+  padding:8px 12px; cursor:pointer;
+  transition:background .15s; user-select:none;
+}
+.tab-section-header:hover { background:var(--s2); }
+
+.tab-section-label {
+  font-size:10px; font-weight:600; letter-spacing:1.5px;
+  text-transform:uppercase; font-family:'JetBrains Mono',monospace;
+  color:var(--muted2); flex:1;
+}
+
+.tab-section-chevron {
+  font-size:9px; color:var(--muted);
+  transition:transform .2s; flex-shrink:0;
+}
+.tab-section.open .tab-section-chevron { transform:rotate(180deg); }
+
+.tab-section-body {
+  display:none;
+  padding:0 12px 10px;
+}
+.tab-section.open .tab-section-body { display:block; }
+.tab-section.open .tab-section-header { background:var(--s2); }
+
+/* Tab content panel (one visible at a time via tab switching) */
+.tab-content { display:none; padding:0; }
+.tab-content.active { display:block; }
+
+
+/* Steps */
+.step-item {
+  display:flex; align-items:flex-start; gap:7px;
+  padding:5px 0; border-bottom:1px solid var(--border); font-size:12px;
+}
+.step-item:last-child { border:none; }
+.step-drag { cursor:grab; color:var(--muted); font-size:10px; padding-top:2px; flex-shrink:0; }
+.step-drag:active { cursor:grabbing; }
+.step-text { flex:1; background:none; border:none; color:var(--muted2); font-family:'Sora',sans-serif; font-size:12px; resize:none; line-height:1.4; min-height:20px; padding:0; }
+.step-text:focus { outline:none; color:var(--text); }
+.step-del { color:var(--muted); background:none; border:none; cursor:pointer; font-size:12px; padding:0 2px; opacity:0; transition:opacity .15s; flex-shrink:0; }
+.step-item:hover .step-del { opacity:1; }
+.step-del:hover { color:var(--red); }
+.add-step-btn {
+  width:100%; padding:5px; background:var(--s2); border:1px dashed var(--border2);
+  border-radius:6px; color:var(--muted); font-size:11px; cursor:pointer;
+  margin-top:6px; font-family:'Sora',sans-serif; transition:all .15s;
+}
+.add-step-btn:hover { border-color:var(--gold); color:var(--gold); }
+
+/* Notes textarea */
+.node-notes {
+  width:100%; background:none; border:none; color:var(--muted2);
+  font-family:'Sora',sans-serif; font-size:12px; resize:none; line-height:1.6;
+  min-height:60px; padding:0;
+}
+.node-notes:focus { outline:none; color:var(--text); }
+.node-notes::placeholder { color:var(--muted); }
+
+/* KPI rows */
+.kpi-row { display:flex; gap:6px; align-items:center; margin-bottom:5px; }
+.kpi-label { font-size:11px; color:var(--muted); flex:1; background:none; border:none; font-family:'Sora',sans-serif; }
+.kpi-label:focus { outline:none; color:var(--muted2); }
+.kpi-val { font-size:11px; font-family:'JetBrains Mono',monospace; background:var(--s2); border:1px solid var(--border); border-radius:4px; padding:2px 6px; color:var(--text); width:80px; }
+.kpi-val:focus { outline:none; border-color:var(--border2); }
+.kpi-del { color:var(--muted); background:none; border:none; cursor:pointer; font-size:11px; opacity:0; }
+.kpi-row:hover .kpi-del { opacity:1; }
+.kpi-del:hover { color:var(--red); }
+
+/* Connection port */
+.port {
+  position:absolute; width:13px; height:13px; border-radius:50%;
+  background:var(--s2); border:2px solid var(--border2);
+  cursor:crosshair; z-index:30; transition:all .18s;
+  opacity:0;
+}
+.node:hover .port { opacity:1; }
+.port:hover { background:var(--gold); border-color:var(--gold); transform:scale(1.35) !important; opacity:1; }
+.port.active { background:var(--gold); border-color:var(--gold); opacity:1; }
+
+/* Bottom port */
+.port-out {
+  bottom:-7px; left:50%;
+  transform:translateX(-50%);
+}
+.port-out:hover { transform:translateX(-50%) scale(1.35); }
+
+/* Top port */
+.port-in {
+  top:-7px; left:50%;
+  transform:translateX(-50%);
+}
+.port-in:hover { transform:translateX(-50%) scale(1.35); }
+
+/* Left port */
+.port-left {
+  left:-7px; top:50%;
+  transform:translateY(-50%);
+}
+.port-left:hover { transform:translateY(-50%) scale(1.35); }
+
+/* Right port */
+.port-right {
+  right:-7px; top:50%;
+  transform:translateY(-50%);
+}
+.port-right:hover { transform:translateY(-50%) scale(1.35); }
+
+/* Connection line */
+.conn-line { stroke:var(--border2); stroke-width:1.5; fill:none; stroke-dasharray:6,3; }
+.conn-line:hover { stroke:var(--gold); stroke-width:2.5; cursor:pointer; }
+.conn-temp { stroke:var(--gold); stroke-width:1.5; fill:none; stroke-dasharray:4,3; opacity:.7; }
+.conn-delete { cursor:pointer; }
+
+/* ── CONTEXT MENU ── */
+.ctx-menu {
+  position:fixed; background:var(--s2); border:1px solid var(--border2);
+  border-radius:10px; padding:6px; z-index:1000; min-width:160px;
+  box-shadow:0 8px 32px rgba(0,0,0,.5);
+  display:none;
+}
+.ctx-menu.open { display:block; }
+.ctx-item {
+  padding:7px 12px; border-radius:6px; font-size:13px; cursor:pointer;
+  display:flex; align-items:center; gap:8px; color:var(--muted2); transition:all .15s;
+}
+.ctx-item:hover { background:var(--s3); color:var(--text); }
+.ctx-item.danger { color:var(--red); }
+.ctx-item.danger:hover { background:rgba(239,68,68,.1); }
+.ctx-sep { height:1px; background:var(--border); margin:4px 0; }
+
+/* ── MODAL ── */
+.modal-bg {
+  display:none; position:fixed; inset:0;
+  background:rgba(0,0,0,.7); backdrop-filter:blur(4px);
+  z-index:500; align-items:center; justify-content:center; padding:20px;
+}
+.modal-bg.open { display:flex; }
+.modal {
+  background:var(--s1); border:1px solid var(--border2); border-radius:16px;
+  padding:24px; max-width:420px; width:100%;
+  animation:pop .2s ease;
+}
+@keyframes pop { from{opacity:0;transform:scale(.94)} to{opacity:1;transform:scale(1)} }
+.modal h3 { font-family:'Bebas Neue',sans-serif; font-size:20px; letter-spacing:2px; margin-bottom:16px; }
+.modal-field { margin-bottom:14px; }
+.modal-field label { display:block; font-size:11px; color:var(--muted); font-family:'JetBrains Mono',monospace; letter-spacing:1px; margin-bottom:6px; text-transform:uppercase; }
+.modal-input {
+  width:100%; background:var(--s2); border:1px solid var(--border2);
+  border-radius:8px; padding:9px 12px; color:var(--text);
+  font-family:'Sora',sans-serif; font-size:13px; outline:none; transition:border .2s;
+}
+.modal-input:focus { border-color:var(--gold); }
+.emoji-grid { display:flex; flex-wrap:wrap; gap:6px; margin-top:4px; }
+.emoji-opt { font-size:20px; cursor:pointer; padding:4px 6px; border-radius:6px; transition:all .15s; border:1px solid transparent; }
+.emoji-opt:hover, .emoji-opt.sel { background:var(--s3); border-color:var(--border2); }
+.color-row { display:flex; gap:8px; flex-wrap:wrap; margin-top:4px; }
+.modal-color { width:28px; height:28px; border-radius:7px; cursor:pointer; border:2px solid transparent; transition:all .15s; }
+.modal-color:hover, .modal-color.sel { border-color:white; transform:scale(1.1); }
+.modal-actions { display:flex; gap:8px; justify-content:flex-end; margin-top:20px; }
+
+/* ── MINI MAP ── */
+.minimap {
+  position:fixed; bottom:16px; right:16px;
+  width:140px; height:90px; background:rgba(14,17,23,.9);
+  border:1px solid var(--border2); border-radius:8px; z-index:300;
+  overflow:hidden; pointer-events:none;
+}
+
+/* Inline connection label editor */
+.conn-label-editor {
+  position:absolute; z-index:500;
+  background:var(--s2); border:1px solid var(--gold);
+  border-radius:8px; padding:5px 8px;
+  display:flex; align-items:center; gap:6px;
+  box-shadow:0 4px 20px rgba(0,0,0,.5);
+}
+.conn-label-input {
+  background:none; border:none; color:var(--text);
+  font-family:'Sora',sans-serif; font-size:12px; outline:none; width:100px;
+}
+.conn-label-input::placeholder { color:var(--muted); }
+.conn-label-ok {
+  background:var(--gold); color:#080a0d; border:none;
+  border-radius:5px; padding:3px 8px; font-size:11px;
+  font-weight:600; cursor:pointer; white-space:nowrap;
+}
+.minimap-viewport {
+  position:absolute; border:1px solid var(--gold);
+  background:rgba(212,168,83,.06); pointer-events:none;
+}
+
+/* ── SELECTION BOX ── */
+.select-box {
+  position:absolute;
+  border:1.5px dashed var(--blue);
+  background:rgba(59,130,246,0.06);
+  border-radius:4px;
+  pointer-events:none;
+  z-index:5;
+  display:none;
+}
+
+/* Selected node highlight */
+.node.selected {
+  outline:2px solid var(--blue);
+  outline-offset:2px;
+}
+
+/* Multi-select floating action bar */
+.multi-bar {
+  position:fixed;
+  bottom:56px; left:50%;
+  transform:translateX(-50%);
+  background:var(--s2);
+  border:1px solid var(--border2);
+  border-radius:12px;
+  padding:10px 18px;
+  display:none;
+  align-items:center;
+  gap:14px;
+  z-index:400;
+  box-shadow:0 8px 40px rgba(0,0,0,.5);
+  font-size:12px;
+  white-space:nowrap;
+}
+.multi-bar.visible { display:flex; }
+
+/* Instructions overlay */
+.hint {
+  position:fixed; bottom:16px; left:20px; z-index:300;
+  font-size:10px; color:var(--muted); font-family:'JetBrains Mono',monospace;
+  line-height:1.8;
+}
+</style>
+</head>
+<body>
+
+<!-- TOPBAR -->
+<div class="topbar">
+  <div>
+    <div class="logo">⬡ SUTTON CAPITAL</div>
+    <div class="logo-sub">LIVE WORKFLOW BUILDER</div>
+  </div>
+  <div class="topbar-actions">
+    <span class="saved-badge" id="savedBadge">✓ Saved</span>
+    <button class="btn btn-ghost" id="undoBtn" onclick="undo()" title="Undo last action (Ctrl+Z)" style="opacity:.4;cursor:not-allowed">↩ Undo</button>
+    <button class="btn btn-ghost" onclick="resetView()">⌖ Reset View</button>
+    <button class="btn btn-ghost" onclick="showAddNode()">+ Add Block</button>
+    <button class="btn btn-primary" onclick="saveAll()">💾 Save</button>
+  </div>
+</div>
+
+<!-- TOOLBAR -->
+<div class="toolbar">
+  <span class="toolbar-label">COLOR</span>
+  <div class="color-chip active" style="background:#d4a853" data-color="#d4a853" onclick="setActiveColor(this)" title="Gold"></div>
+  <div class="color-chip" style="background:#3b82f6" data-color="#3b82f6" onclick="setActiveColor(this)" title="Blue"></div>
+  <div class="color-chip" style="background:#22c55e" data-color="#22c55e" onclick="setActiveColor(this)" title="Green"></div>
+  <div class="color-chip" style="background:#f97316" data-color="#f97316" onclick="setActiveColor(this)" title="Orange"></div>
+  <div class="color-chip" style="background:#a855f7" data-color="#a855f7" onclick="setActiveColor(this)" title="Purple"></div>
+  <div class="color-chip" style="background:#ef4444" data-color="#ef4444" onclick="setActiveColor(this)" title="Red"></div>
+  <div class="color-chip" style="background:#06b6d4" data-color="#06b6d4" onclick="setActiveColor(this)" title="Cyan"></div>
+  <div class="color-chip" style="background:#ec4899" data-color="#ec4899" onclick="setActiveColor(this)" title="Pink"></div>
+  <div class="toolbar-sep"></div>
+  <span class="toolbar-label">CONNECT</span>
+  <button class="btn btn-ghost" id="connectModeBtn" onclick="toggleConnectMode()" style="font-size:11px">🔗 Draw Connection</button>
+  <div class="toolbar-sep"></div>
+  <span style="font-size:11px;color:var(--muted)">Scroll to zoom · Drag header to move · Hover node to see ● ports · Drag any port to connect</span>
+</div>
+
+<!-- CANVAS -->
+<div class="canvas-wrap">
+  <div class="canvas" id="canvas" oncontextmenu="onCanvasRightClick(event)">
+    <div class="canvas-inner" id="canvasInner">
+      <svg class="connections-svg" id="connSvg"></svg>
+      <div class="select-box" id="selectBox"></div>
+    </div>
+  </div>
+</div>
+
+<!-- HINT -->
+<div class="hint">
+  Right-click canvas to add block · Double-click name to edit<br>
+  Drag ● port to connect · Click 🗑 on connection to delete · Ctrl+Z to undo
+</div>
+
+<!-- MULTI SELECT BAR -->
+<div class="multi-bar" id="multiBar">
+  <div class="multi-bar-count" id="multiCount">0 selected</div>
+  <div class="multi-bar-hint">Drag any selected block to move all</div>
+  <div class="multi-bar-sep"></div>
+  <button class="btn btn-ghost" onclick="duplicateSelected()" style="font-size:11px">⧉ Duplicate</button>
+  <button class="btn btn-danger" onclick="deleteSelected()" style="font-size:11px">🗑 Delete All</button>
+  <button class="btn btn-ghost" onclick="clearSelection()" style="font-size:11px">✕ Deselect</button>
+</div>
+
+<!-- CONTEXT MENU -->
+<div class="ctx-menu" id="ctxMenu">
+  <div class="ctx-item" onclick="ctxAddNode()">➕ Add Block Here</div>
+  <div class="ctx-item" onclick="ctxAddNote()">📝 Add Note</div>
+  <div class="ctx-sep"></div>
+  <div class="ctx-item" onclick="ctxSelectAll()">◻ Select All</div>
+  <div class="ctx-item danger" onclick="ctxDeleteSelected()">🗑 Delete Selected</div>
+</div>
+
+<!-- ADD TAB MODAL -->
+<div class="modal-bg" id="addTabModal">
+  <div class="modal" style="max-width:340px">
+    <h3>Add Tab</h3>
+    <div class="modal-field">
+      <label>Tab Name</label>
+      <input class="modal-input" id="newTabName" placeholder="e.g. Red Flags" />
+    </div>
+    <div class="modal-field">
+      <label>Tab Type</label>
+      <div style="display:flex;gap:8px;margin-top:4px">
+        <div class="tab-type-opt active" id="tabTypeSteps" onclick="selectTabType('steps')" style="flex:1;padding:8px;border-radius:8px;border:1px solid var(--gold);background:rgba(212,168,83,.1);cursor:pointer;text-align:center;font-size:12px;color:var(--gold)">📋 Steps List</div>
+        <div class="tab-type-opt" id="tabTypeKpi" onclick="selectTabType('kpi')" style="flex:1;padding:8px;border-radius:8px;border:1px solid var(--border2);background:var(--s2);cursor:pointer;text-align:center;font-size:12px;color:var(--muted)">📊 KPI Tracker</div>
+      </div>
+    </div>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" onclick="closeTabModal()">Cancel</button>
+      <button class="btn btn-primary" onclick="confirmAddTab()">Add Tab</button>
+    </div>
+  </div>
+</div>
+
+<!-- RENAME TAB MODAL -->
+<div class="modal-bg" id="renameTabModal">
+  <div class="modal" style="max-width:300px">
+    <h3>Rename Tab</h3>
+    <div class="modal-field">
+      <label>New Name</label>
+      <input class="modal-input" id="renameTabInput" placeholder="Tab name" />
+    </div>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" onclick="document.getElementById('renameTabModal').classList.remove('open')">Cancel</button>
+      <button class="btn btn-primary" onclick="confirmRenameTab()">Save</button>
+    </div>
+  </div>
+</div>
+<div class="modal-bg" id="addNodeModal">
+  <div class="modal">
+    <h3 id="modalTitle">Add Workflow Block</h3>
+    <div class="modal-field">
+      <label>Name</label>
+      <input class="modal-input" id="newNodeName" placeholder="e.g. Fix & Flip Pipeline" />
+    </div>
+    <div class="modal-field">
+      <label>Subtitle</label>
+      <input class="modal-input" id="newNodeSub" placeholder="e.g. FIND → BUY → REHAB → SELL" />
+    </div>
+    <div class="modal-field">
+      <label>Icon</label>
+      <div class="emoji-grid" id="emojiGrid">
+        🏗️🏡🔄💰📣🏛️🚛👔🔑📊📋✅🎯🔧💼📈🤝🏠💡⚡
+      </div>
+    </div>
+    <div class="modal-field">
+      <label>Color</label>
+      <div class="color-row" id="modalColorRow">
+        <div class="modal-color sel" style="background:#d4a853" data-c="#d4a853" onclick="pickModalColor(this)"></div>
+        <div class="modal-color" style="background:#3b82f6" data-c="#3b82f6" onclick="pickModalColor(this)"></div>
+        <div class="modal-color" style="background:#22c55e" data-c="#22c55e" onclick="pickModalColor(this)"></div>
+        <div class="modal-color" style="background:#f97316" data-c="#f97316" onclick="pickModalColor(this)"></div>
+        <div class="modal-color" style="background:#a855f7" data-c="#a855f7" onclick="pickModalColor(this)"></div>
+        <div class="modal-color" style="background:#ef4444" data-c="#ef4444" onclick="pickModalColor(this)"></div>
+        <div class="modal-color" style="background:#06b6d4" data-c="#06b6d4" onclick="pickModalColor(this)"></div>
+        <div class="modal-color" style="background:#ec4899" data-c="#ec4899" onclick="pickModalColor(this)"></div>
+      </div>
+    </div>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" onclick="closeModal()">Cancel</button>
+      <button class="btn btn-primary" onclick="confirmAddNode()">Add Block</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ── STATE ─────────────────────────────────────────────────────────────────────
+let nodes = [];
+let connections = [];
+let selectedNodes = new Set();
+let activeColor = '#d4a853';
+let connectMode = false;
+let connectSource = null;
+let dragNode = null, dragOffX = 0, dragOffY = 0;
+let multiDragOffsets = {}; // nid -> {dx,dy} for group drag
+let isGroupDrag = false;
+let stepDragItem = null;
+let ctxPos = {x:0, y:0};
+let pendingEditId = null;
+let selectedEmoji = '🏗️';
+let selectedModalColor = '#d4a853';
+let tempLine = null;
+let canvasPan = {x:0, y:0, dragging:false, startX:0, startY:0};
+let zoom = 1;
+let nodeIdCounter = 1;
+let autoSaveTimer = null;
+
+// Box selection state
+let isBoxSelecting = false;
+let boxStart = {x:0, y:0};
+const selectBoxEl = () => document.getElementById('selectBox');
+
+// ── UNDO HISTORY ──────────────────────────────────────────────────────────────
+let undoStack = [];
+const MAX_UNDO = 30;
+
+function pushUndo() {
+  undoStack.push(JSON.stringify({nodes, connections}));
+  if (undoStack.length > MAX_UNDO) undoStack.shift();
+  const btn = document.getElementById('undoBtn');
+  if (btn) { btn.style.opacity='1'; btn.style.cursor='pointer'; }
+}
+
+function undo() {
+  if (undoStack.length === 0) return;
+  const prev = JSON.parse(undoStack.pop());
+  nodes = prev.nodes;
+  connections = prev.connections;
+  renderAll();
+  scheduleSave();
+  if (undoStack.length === 0) {
+    const btn = document.getElementById('undoBtn');
+    if (btn) { btn.style.opacity='.4'; btn.style.cursor='not-allowed'; }
+  }
+}
+
+const canvas = document.getElementById('canvas');
+const inner = document.getElementById('canvasInner');
+const svg = document.getElementById('connSvg');
+
+// ── DEFAULT DATA ──────────────────────────────────────────────────────────────
+const DEFAULT_NODES = [
+  {
+    id:'n1', x:900, y:60, emoji:'🏛️', name:'SUTTON CAPITAL', sub:'PARENT · STRATEGY · CAPITAL',
+    color:'#d4a853',
+    tabs:[
+      {id:'t1', label:'Overview', steps:[
+        {id:'s1', text:'Holds all entities and capital'},
+        {id:'s2', text:'Funds Fix & Flip acquisitions'},
+        {id:'s3', text:'Allocates profit across businesses'}
+      ]},
+      {id:'t2', label:'Goals', steps:[
+        {id:'s4', text:'4-6 Fix & Flip deals per year'},
+        {id:'s5', text:'$750k+ total revenue'},
+        {id:'s6', text:'20%+ net profit margin'}
+      ]},
+      {id:'t3', label:'KPIs', steps:[], kpis:[
+        {id:'k1', label:'Total Revenue', val:'$400k'},
+        {id:'k2', label:'Net Margin', val:'TBD'},
+        {id:'k3', label:'Active Deals', val:'0'}
+      ]}
+    ],
+    activeTab:'t1'
+  },
+  {
+    id:'n2', x:340, y:360, emoji:'🏗️', name:'SUTTON CONSTRUCTION', sub:'GC · REHAB · JUNK REMOVAL',
+    color:'#f97316',
+    tabs:[
+      {id:'t1', label:'Pipeline', steps:[
+        {id:'s1', text:'Lead comes in → respond within 4hrs'},
+        {id:'s2', text:'Site visit & estimate within 48hrs'},
+        {id:'s3', text:'Proposal sent → deposit collected'},
+        {id:'s4', text:'Contract signed before work starts'},
+        {id:'s5', text:'Weekly cost vs estimate tracking'},
+        {id:'s6', text:'Final payment at completion'}
+      ]},
+      {id:'t2', label:'KPIs', steps:[], kpis:[
+        {id:'k1', label:'Monthly Revenue', val:'TBD'},
+        {id:'k2', label:'Job Margin', val:'25-35%'},
+        {id:'k3', label:'Active Jobs', val:'0'},
+        {id:'k4', label:'Crew Utilization', val:'TBD'}
+      ]},
+      {id:'t3', label:'Notes', steps:[
+        {id:'s7', text:'Pain points: crew scheduling, cost tracking, collections'},
+        {id:'s8', text:'Rex (PM agent) handles workflow questions'}
+      ]}
+    ],
+    activeTab:'t1'
+  },
+  {
+    id:'n3', x:800, y:360, emoji:'🔄', name:'FIX & FLIP', sub:'ACQUIRE · REHAB · SELL',
+    color:'#22c55e',
+    tabs:[
+      {id:'t1', label:'Pipeline', steps:[
+        {id:'s1', text:'Source deals → 10-15 analyzed/month'},
+        {id:'s2', text:'Run Hunter analysis → MAO check'},
+        {id:'s3', text:'Offer at or below MAO'},
+        {id:'s4', text:'Secure financing → close'},
+        {id:'s5', text:'Construction executes rehab'},
+        {id:'s6', text:'List with RE license → sell in 45 days'},
+        {id:'s7', text:'Close → profit to Sutton Capital'}
+      ]},
+      {id:'t2', label:'Criteria', steps:[
+        {id:'s8', text:'Purchase below 65% of ARV'},
+        {id:'s9', text:'Rehab $20k – $80k'},
+        {id:'s10', text:'Target ARV $150k – $400k'},
+        {id:'s11', text:'Min $30k net profit per deal'},
+        {id:'s12', text:'90-150 day hold target'}
+      ]},
+      {id:'t3', label:'KPIs', steps:[], kpis:[
+        {id:'k1', label:'Deals Analyzed/Mo', val:'TBD'},
+        {id:'k2', label:'Deals Closed/Yr', val:'0 / 6'},
+        {id:'k3', label:'Avg Net Profit', val:'$30k+'},
+        {id:'k4', label:'Avg Days on Mkt', val:'TBD'}
+      ]}
+    ],
+    activeTab:'t1'
+  },
+  {
+    id:'n4', x:1260, y:360, emoji:'🏡', name:'REAL ESTATE', sub:'LICENSED AGENT · DEALS · LISTINGS',
+    color:'#3b82f6',
+    tabs:[
+      {id:'t1', label:'Pipeline', steps:[
+        {id:'s1', text:'Lead → qualify (pre-approval, timeline)'},
+        {id:'s2', text:'Buyer: MLS search + batch showings'},
+        {id:'s3', text:'Seller: CMA + pro photos + MLS listing'},
+        {id:'s4', text:'Offer → negotiate → contract'},
+        {id:'s5', text:'Close → 30/60/90 day follow-up'}
+      ]},
+      {id:'t2', label:'Revenue', steps:[
+        {id:'s6', text:'Buyer rep: 3% on client purchases'},
+        {id:'s7', text:'Seller rep: 2.5-3% on listings'},
+        {id:'s8', text:'Internal flips: saves 5-6% per deal'},
+        {id:'s9', text:'Referral income from out-of-area deals'}
+      ]},
+      {id:'t3', label:'KPIs', steps:[], kpis:[
+        {id:'k1', label:'Transaction Sides/Yr', val:'TBD'},
+        {id:'k2', label:'GCI', val:'$80k-$120k'},
+        {id:'k3', label:'Active Buyer Leads', val:'TBD'},
+        {id:'k4', label:'Avg Days to Close', val:'TBD'}
+      ]}
+    ],
+    activeTab:'t1'
+  },
+  {
+    id:'n5', x:1720, y:360, emoji:'🚛', name:'JUNK REMOVAL', sub:'RESIDENTIAL · CLEANOUTS · COMMERCIAL',
+    color:'#a855f7',
+    tabs:[
+      {id:'t1', label:'Pipeline', steps:[
+        {id:'s1', text:'Inquiry → respond within 2 hours'},
+        {id:'s2', text:'Phone/photo quote for simple jobs'},
+        {id:'s3', text:'Confirm crew, truck, date'},
+        {id:'s4', text:'Before/after photos on every job'},
+        {id:'s5', text:'Collect payment before leaving'},
+        {id:'s6', text:'Ask for Google review same day'}
+      ]},
+      {id:'t2', label:'Upsells', steps:[
+        {id:'s7', text:'Note remodel needs → pass to Construction'},
+        {id:'s8', text:'Estate/foreclosure → motivated seller lead'},
+        {id:'s9', text:'Leave Sutton Construction card with every client'}
+      ]},
+      {id:'t3', label:'KPIs', steps:[], kpis:[
+        {id:'k1', label:'Jobs/Month', val:'TBD'},
+        {id:'k2', label:'Avg Job Revenue', val:'TBD'},
+        {id:'k3', label:'Google Reviews', val:'0'}
+      ]}
+    ],
+    activeTab:'t1'
+  }
+];
+
+const DEFAULT_CONNECTIONS = [
+  {id:'c1', from:'n1', to:'n3', label:'Funds'},
+  {id:'c2', from:'n1', to:'n2', label:'Owns'},
+  {id:'c3', from:'n3', to:'n2', label:'Rehab'},
+  {id:'c4', from:'n4', to:'n3', label:'Sources deals'},
+  {id:'c5', from:'n3', to:'n4', label:'Lists & sells'},
+  {id:'c6', from:'n5', to:'n3', label:'Cleanouts'},
+];
+
+// ── STORAGE ───────────────────────────────────────────────────────────────────
+async function loadData() {
+  try {
+    const r = await window.storage.get('sutton-workflow-v2');
+    if (r && r.value) {
+      const d = JSON.parse(r.value);
+      nodes = d.nodes || DEFAULT_NODES;
+      connections = d.connections || DEFAULT_CONNECTIONS;
+      nodeIdCounter = d.counter || 10;
+    } else {
+      nodes = JSON.parse(JSON.stringify(DEFAULT_NODES));
+      connections = JSON.parse(JSON.stringify(DEFAULT_CONNECTIONS));
+    }
+  } catch(e) {
+    nodes = JSON.parse(JSON.stringify(DEFAULT_NODES));
+    connections = JSON.parse(JSON.stringify(DEFAULT_CONNECTIONS));
+  }
+  renderAll();
+}
+
+async function saveAll() {
+  try {
+    await window.storage.set('sutton-workflow-v2', JSON.stringify({
+      nodes, connections, counter: nodeIdCounter
+    }));
+    const badge = document.getElementById('savedBadge');
+    badge.classList.add('show');
+    setTimeout(() => badge.classList.remove('show'), 2000);
+  } catch(e) { console.log('Save failed', e); }
+}
+
+function scheduleSave() {
+  clearTimeout(autoSaveTimer);
+  autoSaveTimer = setTimeout(saveAll, 1500);
+}
+
+// ── RENDER ────────────────────────────────────────────────────────────────────
+function renderAll() {
+  inner.querySelectorAll('.node').forEach(n => n.remove());
+  nodes.forEach(renderNode);
+  renderConnections();
+}
+
+function hex2rgb(hex) {
+  const r = parseInt(hex.slice(1,3),16);
+  const g = parseInt(hex.slice(3,5),16);
+  const b = parseInt(hex.slice(5,7),16);
+  return `${r},${g},${b}`;
+}
+
+function renderNode(nd) {
+  const el = document.createElement('div');
+  el.className = 'node';
+  el.id = 'node-' + nd.id;
+  el.style.left = nd.x + 'px';
+  el.style.top = nd.y + 'px';
+  el.style.borderColor = nd.color;
+  el.style.boxShadow = `0 0 0 0 ${nd.color}`;
+  if (selectedNodes.has(nd.id)) el.style.boxShadow = `0 0 0 2px ${nd.color}`;
+
+  el.innerHTML = `
+    <div class="node-header" style="background:linear-gradient(135deg,rgba(${hex2rgb(nd.color)},.12),rgba(${hex2rgb(nd.color)},.04))"
+      onmousedown="startDrag(event,'${nd.id}')"
+      ondblclick="editNodeName(event,'${nd.id}')">
+      <div class="node-emoji">${nd.emoji}</div>
+      <div class="node-title-area">
+        <div class="node-name" style="color:${nd.color}" contenteditable="true"
+          onblur="saveNodeName('${nd.id}',this)"
+          onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur()}"
+          onclick="event.stopPropagation()">${nd.name}</div>
+        <div class="node-sub" contenteditable="true"
+          onblur="saveNodeSub('${nd.id}',this)"
+          onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur()}"
+          onclick="event.stopPropagation()">${nd.sub||''}</div>
+      </div>
+      <div class="node-actions">
+        <button class="collapse-btn" onmousedown="event.stopPropagation()" onclick="toggleCollapse(event,'${nd.id}')" title="${nd.collapsed?'Expand':'Collapse'}">${nd.collapsed?'▶':'▼'}</button>
+        <button class="node-btn del" onmousedown="event.stopPropagation()" onclick="deleteNode('${nd.id}')" title="Delete block">✕</button>
+      </div>
+    </div>
+    <div class="node-body">
+      <div class="node-tabs" id="tabs-${nd.id}">
+        ${nd.tabs.map(t => `
+          <div class="tab-wrap">
+            <button class="tab-btn ${t.id===nd.activeTab?'active':''}"
+              style="${t.id===nd.activeTab?'border-bottom-color:'+nd.color:'color:#64748b'}"
+              onclick="switchTab('${nd.id}','${t.id}')">${t.label}</button>
+            <div class="tab-actions">
+              <button class="tab-micro" onclick="renameTab('${nd.id}','${t.id}')" title="Rename tab">✎</button>
+              <button class="tab-micro del-tab" onclick="deleteTab('${nd.id}','${t.id}')" title="Delete tab">✕</button>
+            </div>
+          </div>
+        `).join('')}
+        <button class="tab-btn add-tab" onclick="addTab('${nd.id}')" title="Add tab">+</button>
+      </div>
+      ${nd.tabs.map(t => renderTabContent(nd, t)).join('')}
+    </div>
+    <div class="port port-out"   data-node="${nd.id}" data-port="bottom" onmousedown="startConnect(event,'${nd.id}','bottom')"></div>
+    <div class="port port-in"    data-node="${nd.id}" data-port="top"    onmousedown="startConnect(event,'${nd.id}','top')"></div>
+    <div class="port port-left"  data-node="${nd.id}" data-port="left"   onmousedown="startConnect(event,'${nd.id}','left')"></div>
+    <div class="port port-right" data-node="${nd.id}" data-port="right"  onmousedown="startConnect(event,'${nd.id}','right')"></div>
+  `;
+
+  if (nd.collapsed) el.classList.add('collapsed');
+  inner.appendChild(el);
+}
+
+function renderTabContent(nd, tab) {
+  const active = tab.id === nd.activeTab;
+  const openClass = tab.expanded !== false ? 'open' : ''; // default open
+
+  let innerHtml = '';
+  if (tab.kpis) {
+    innerHtml = `
+      ${tab.kpis.map(k => `
+        <div class="kpi-row">
+          <input class="kpi-label" value="${k.label}" onchange="updateKpiLabel('${nd.id}','${tab.id}','${k.id}',this.value)" />
+          <input class="kpi-val" value="${k.val}" onchange="updateKpiVal('${nd.id}','${tab.id}','${k.id}',this.value)" />
+          <button class="kpi-del" onclick="deleteKpi('${nd.id}','${tab.id}','${k.id}')">✕</button>
+        </div>
+      `).join('')}
+      <button class="add-step-btn" onclick="addKpi('${nd.id}','${tab.id}')">+ Add KPI</button>`;
+  } else {
+    innerHtml = `
+      <div class="step-list" id="steps-${nd.id}-${tab.id}">
+        ${tab.steps.map(s => renderStep(nd.id, tab.id, s)).join('')}
+      </div>
+      <button class="add-step-btn" onclick="addStep('${nd.id}','${tab.id}')">+ Add Step</button>`;
+  }
+
+  return `<div class="tab-content ${active?'active':''}" id="tc-${nd.id}-${tab.id}">
+    <div class="tab-section ${openClass}" id="ts-${nd.id}-${tab.id}">
+      <div class="tab-section-header" onclick="toggleSection('${nd.id}','${tab.id}')">
+        <span class="tab-section-label" style="color:${nd.color}">${tab.label}</span>
+        <span class="tab-section-chevron">▼</span>
+      </div>
+      <div class="tab-section-body">
+        ${innerHtml}
+      </div>
+    </div>
+  </div>`;
+}
+
+function renderStep(nid, tid, step) {
+  return `<div class="step-item" id="si-${step.id}" draggable="true"
+    ondragstart="stepDragStart(event,'${nid}','${tid}','${step.id}')"
+    ondragover="event.preventDefault()"
+    ondrop="stepDrop(event,'${nid}','${tid}','${step.id}')">
+    <span class="step-drag">⠿</span>
+    <textarea class="step-text" rows="1"
+      oninput="autoResize(this);updateStepText('${nid}','${tid}','${step.id}',this.value)"
+      onfocus="autoResize(this)">${step.text}</textarea>
+    <button class="step-del" onclick="deleteStep('${nid}','${tid}','${step.id}')">✕</button>
+  </div>`;
+}
+
+function autoResize(el) {
+  el.style.height = 'auto';
+  el.style.height = el.scrollHeight + 'px';
+}
+
+// ── CONNECTIONS ───────────────────────────────────────────────────────────────
+function renderConnections() {
+  svg.innerHTML = '';
+  connections.forEach(c => {
+    const from = nodes.find(n => n.id === c.from);
+    const to = nodes.find(n => n.id === c.to);
+    if (!from || !to) return;
+    const fromPort = c.fromPort || 'bottom';
+    const toPort   = c.toPort   || 'top';
+    const p1 = getPortXY(from, fromPort);
+    const p2 = getPortXY(to,   toPort);
+    const x1=p1.x, y1=p1.y, x2=p2.x, y2=p2.y;
+    const path = makePathByPorts(x1, y1, fromPort, x2, y2, toPort);
+    const g = document.createElementNS('http://www.w3.org/2000/svg','g');
+    g.setAttribute('class','conn-group');
+    g.style.cursor = 'pointer';
+
+    // Invisible wider hit area for easier clicking
+    const hitLine = document.createElementNS('http://www.w3.org/2000/svg','path');
+    hitLine.setAttribute('d', path);
+    hitLine.setAttribute('stroke','transparent');
+    hitLine.setAttribute('stroke-width','20');
+    hitLine.setAttribute('fill','none');
+    hitLine.style.cursor = 'pointer';
+    hitLine.style.pointerEvents = 'stroke';
+
+    const line = document.createElementNS('http://www.w3.org/2000/svg','path');
+    line.setAttribute('d', path);
+    line.setAttribute('class','conn-line');
+
+    // Arrow dot at destination
+    const arrow = document.createElementNS('http://www.w3.org/2000/svg','circle');
+    arrow.setAttribute('cx', x2); arrow.setAttribute('cy', y2);
+    arrow.setAttribute('r','4'); arrow.setAttribute('fill', '#2d3a52');
+    arrow.setAttribute('stroke', '#3d4f6e'); arrow.setAttribute('stroke-width','1');
+
+    // Label
+    const mx = (x1+x2)/2, my = (y1+y2)/2;
+    const labelBg = document.createElementNS('http://www.w3.org/2000/svg','rect');
+    labelBg.setAttribute('x', mx+4); labelBg.setAttribute('y', my-11);
+    labelBg.setAttribute('width', c.label ? c.label.length*6+12 : 0);
+    labelBg.setAttribute('height','14'); labelBg.setAttribute('rx','3');
+    labelBg.setAttribute('fill','#0e1117'); labelBg.setAttribute('opacity','0.8');
+
+    const text = document.createElementNS('http://www.w3.org/2000/svg','text');
+    text.setAttribute('x', mx+10); text.setAttribute('y', my);
+    text.setAttribute('fill','#64748b'); text.setAttribute('font-size','10');
+    text.setAttribute('font-family','JetBrains Mono, monospace');
+    text.textContent = c.label || '';
+
+    // Delete button — visible circle with ✕ at midpoint
+    const delCircle = document.createElementNS('http://www.w3.org/2000/svg','circle');
+    delCircle.setAttribute('cx', mx); delCircle.setAttribute('cy', my-20);
+    delCircle.setAttribute('r','9');
+    delCircle.setAttribute('fill','#1c2333');
+    delCircle.setAttribute('stroke','#2d3a52');
+    delCircle.setAttribute('stroke-width','1.5');
+    delCircle.setAttribute('class','conn-del-btn');
+    delCircle.style.cursor = 'pointer';
+    delCircle.style.opacity = '0';
+    delCircle.style.transition = 'opacity .15s';
+
+    const delX = document.createElementNS('http://www.w3.org/2000/svg','text');
+    delX.setAttribute('x', mx); delX.setAttribute('y', my-16);
+    delX.setAttribute('text-anchor','middle');
+    delX.setAttribute('fill','#ef4444'); delX.setAttribute('font-size','11');
+    delX.setAttribute('font-weight','bold');
+    delX.setAttribute('class','conn-del-btn');
+    delX.style.cursor = 'pointer';
+    delX.style.opacity = '0';
+    delX.style.transition = 'opacity .15s';
+    delX.style.pointerEvents = 'none';
+    delX.textContent = '✕';
+
+    // Show/hide delete button on hover — attach to both group and hitLine
+    const showDel = () => {
+      line.style.stroke = '#ef4444';
+      line.style.strokeWidth = '2.5';
+      delCircle.style.opacity = '1';
+      delX.style.opacity = '1';
+      delCircle.setAttribute('fill','rgba(239,68,68,0.18)');
+      delCircle.setAttribute('stroke','#ef4444');
+    };
+    const hideDel = () => {
+      line.style.stroke = '';
+      line.style.strokeWidth = '';
+      delCircle.style.opacity = '0';
+      delX.style.opacity = '0';
+      delCircle.setAttribute('fill','#1c2333');
+      delCircle.setAttribute('stroke','#2d3a52');
+    };
+    hitLine.addEventListener('mouseenter', showDel);
+    hitLine.addEventListener('mouseleave', hideDel);
+    delCircle.addEventListener('mouseenter', showDel);
+    delCircle.addEventListener('mouseleave', hideDel);
+
+    // Click anywhere on group or delete button to delete
+    const doDelete = e => { e.stopPropagation(); e.preventDefault(); pushUndo(); deleteConnection(c.id); };
+    hitLine.addEventListener('click', doDelete);
+    hitLine.addEventListener('contextmenu', doDelete);
+    delCircle.addEventListener('click', doDelete);
+    g.addEventListener('contextmenu', doDelete);
+
+    g.appendChild(line);
+    g.appendChild(arrow);
+    if (c.label) { g.appendChild(labelBg); g.appendChild(text); }
+    g.appendChild(delCircle);
+    g.appendChild(delX);
+    g.appendChild(hitLine);
+    svg.appendChild(g);
+  });
+}
+
+function makePath(x1,y1,x2,y2) {
+  const dy = Math.abs(y2-y1)*0.5;
+  return `M${x1},${y1} C${x1},${y1+dy} ${x2},${y2-dy} ${x2},${y2}`;
+}
+
+function makePathByPorts(x1,y1,fromPort,x2,y2,toPort) {
+  const dist = Math.max(60, Math.sqrt((x2-x1)**2+(y2-y1)**2)*0.45);
+  let cx1=x1, cy1=y1, cx2=x2, cy2=y2;
+  switch(fromPort) {
+    case 'bottom': cy1 = y1+dist; break;
+    case 'top':    cy1 = y1-dist; break;
+    case 'right':  cx1 = x1+dist; break;
+    case 'left':   cx1 = x1-dist; break;
+  }
+  switch(toPort) {
+    case 'top':    cy2 = y2-dist; break;
+    case 'bottom': cy2 = y2+dist; break;
+    case 'left':   cx2 = x2-dist; break;
+    case 'right':  cx2 = x2+dist; break;
+    default:
+      // Auto-guess based on relative position
+      if (!toPort) {
+        if (Math.abs(x2-x1) > Math.abs(y2-y1)) {
+          cx2 = x2 + (x2 > x1 ? -dist : dist);
+        } else {
+          cy2 = y2 + (y2 > y1 ? -dist : dist);
+        }
+      }
+  }
+  return `M${x1},${y1} C${cx1},${cy1} ${cx2},${cy2} ${x2},${y2}`;
+}
+
+function getNodeHeight(nd) {
+  const el = document.getElementById('node-'+nd.id);
+  return el ? el.offsetHeight : 200;
+}
+
+function deleteConnection(id) {
+  connections = connections.filter(c => c.id !== id);
+  renderConnections();
+  scheduleSave();
+}
+
+function showConnLabelEditor(connId) {
+  // Remove any existing label editors first
+  document.querySelectorAll('.conn-label-editor').forEach(el => el.remove());
+
+  const c = connections.find(x => x.id === connId);
+  if (!c) return;
+  const from = nodes.find(n => n.id === c.from);
+  const to   = nodes.find(n => n.id === c.to);
+  if (!from || !to) return;
+  const p1 = getPortXY(from, c.fromPort || 'bottom');
+  const p2 = getPortXY(to,   c.toPort   || 'top');
+  const mx = (p1.x + p2.x) / 2;
+  const my = (p1.y + p2.y) / 2;
+
+  const div = document.createElement('div');
+  div.className = 'conn-label-editor';
+  div.style.left = (mx - 70) + 'px';
+  div.style.top  = (my - 18) + 'px';
+  div.innerHTML = `
+    <input class="conn-label-input" placeholder="Label (optional)" value="${c.label||''}" id="cli-${connId}" />
+    <button class="conn-label-ok" onclick="saveConnLabel('${connId}')">✓ Done</button>
+  `;
+  inner.appendChild(div);
+  setTimeout(() => {
+    const inp = document.getElementById('cli-'+connId);
+    if (inp) {
+      inp.focus();
+      inp.addEventListener('keydown', e => { if (e.key==='Enter') saveConnLabel(connId); });
+    }
+    // Dismiss editor when clicking outside of it
+    function onOutsideClick(e) {
+      if (!div.contains(e.target)) {
+        saveConnLabel(connId);
+        document.removeEventListener('mousedown', onOutsideClick, true);
+      }
+    }
+    document.addEventListener('mousedown', onOutsideClick, true);
+  }, 50);
+}
+
+function saveConnLabel(connId) {
+  const inp = document.getElementById('cli-'+connId);
+  const c = connections.find(x => x.id === connId);
+  if (c && inp) c.label = inp.value.trim();
+  // Remove editor
+  inp?.closest('.conn-label-editor')?.remove();
+  renderConnections();
+  scheduleSave();
+}
+
+// ── DRAG NODE ─────────────────────────────────────────────────────────────────
+function startDrag(e, nid) {
+  if (connectMode) return;
+  if (e.button !== 0) return;
+  e.stopPropagation();
+  const canvasRect = canvas.getBoundingClientRect();
+  const mouseX = (e.clientX - canvasRect.left + canvas.scrollLeft) / zoom;
+  const mouseY = (e.clientY - canvasRect.top + canvas.scrollTop) / zoom;
+
+  // If this node is part of a multi-selection, drag all selected nodes
+  if (selectedNodes.has(nid) && selectedNodes.size > 1) {
+    isGroupDrag = true;
+    dragNode = nid;
+    multiDragOffsets = {};
+    selectedNodes.forEach(id => {
+      const n = nodes.find(x => x.id === id);
+      if (n) multiDragOffsets[id] = {dx: mouseX - n.x, dy: mouseY - n.y};
+    });
+    selectedNodes.forEach(id => document.getElementById('node-'+id)?.classList.add('dragging'));
+  } else {
+    // Single node drag — clear previous selection
+    isGroupDrag = false;
+    dragNode = nid;
+    const nd = nodes.find(n => n.id === nid);
+    dragOffX = mouseX - nd.x;
+    dragOffY = mouseY - nd.y;
+    clearSelection();
+    selectedNodes.add(nid);
+    document.getElementById('node-'+nid)?.classList.add('dragging');
+    updateMultiBar();
+  }
+}
+
+document.addEventListener('mousemove', e => {
+  const canvasRect = canvas.getBoundingClientRect();
+
+  // Box selection
+  if (isBoxSelecting) {
+    const mouseX = (e.clientX - canvasRect.left + canvas.scrollLeft) / zoom;
+    const mouseY = (e.clientY - canvasRect.top + canvas.scrollTop) / zoom;
+    const x = Math.min(mouseX, boxStart.x);
+    const y = Math.min(mouseY, boxStart.y);
+    const w = Math.abs(mouseX - boxStart.x);
+    const h = Math.abs(mouseY - boxStart.y);
+    const sb = selectBoxEl();
+    sb.style.left = x+'px'; sb.style.top = y+'px';
+    sb.style.width = w+'px'; sb.style.height = h+'px';
+    // Highlight nodes inside box
+    nodes.forEach(nd => {
+      const inBox = nd.x < x+w && nd.x+240 > x && nd.y < y+h && nd.y+50 > y;
+      const el = document.getElementById('node-'+nd.id);
+      if (inBox) { selectedNodes.add(nd.id); el?.classList.add('selected'); }
+      else if (!selectedNodes.has(nd.id)) { el?.classList.remove('selected'); }
+    });
+    updateMultiBar();
+    return;
+  }
+
+  if (dragNode) {
+    const mouseX = (e.clientX - canvasRect.left + canvas.scrollLeft) / zoom;
+    const mouseY = (e.clientY - canvasRect.top + canvas.scrollTop) / zoom;
+
+    if (isGroupDrag) {
+      selectedNodes.forEach(id => {
+        const nd = nodes.find(n => n.id === id);
+        const off = multiDragOffsets[id];
+        if (nd && off) {
+          nd.x = Math.max(0, mouseX - off.dx);
+          nd.y = Math.max(0, mouseY - off.dy);
+          const el = document.getElementById('node-'+id);
+          if (el) { el.style.left = nd.x+'px'; el.style.top = nd.y+'px'; }
+        }
+      });
+    } else {
+      const nd = nodes.find(n => n.id === dragNode);
+      nd.x = Math.max(0, mouseX - dragOffX);
+      nd.y = Math.max(0, mouseY - dragOffY);
+      const el = document.getElementById('node-'+dragNode);
+      el.style.left = nd.x+'px'; el.style.top = nd.y+'px';
+    }
+    renderConnections();
+    if (tempLine) updateTempLine(e);
+  }
+  if (tempLine && !dragNode) updateTempLine(e);
+});
+
+document.addEventListener('mouseup', e => {
+  // Clean up any dangling connection draw (e.g. mouse released outside canvas)
+  if (connectSource) {
+    if (tempLine) { try { svg.removeChild(tempLine); } catch(_){} tempLine = null; }
+    connectSource = null;
+    if (connectMode) toggleConnectMode();
+  }
+  // End box selection
+  if (isBoxSelecting) {
+    isBoxSelecting = false;
+    const sb = selectBoxEl();
+    sb.style.display = 'none';
+    updateMultiBar();
+    return;
+  }
+  if (dragNode) {
+    if (isGroupDrag) {
+      selectedNodes.forEach(id => document.getElementById('node-'+id)?.classList.remove('dragging'));
+    } else {
+      document.getElementById('node-'+dragNode)?.classList.remove('dragging');
+    }
+    dragNode = null;
+    isGroupDrag = false;
+    multiDragOffsets = {};
+    scheduleSave();
+  }
+});
+
+// ── BOX SELECTION ─────────────────────────────────────────────────────────────
+inner.addEventListener('mousedown', e => {
+  if (connectMode) return;
+  if (e.button !== 0) return;
+  // Only start box select when clicking directly on canvas (not a node)
+  if (e.target !== inner && !e.target.classList.contains('connections-svg') && e.target.id !== 'selectBox') return;
+  const canvasRect = canvas.getBoundingClientRect();
+  boxStart.x = (e.clientX - canvasRect.left + canvas.scrollLeft) / zoom;
+  boxStart.y = (e.clientY - canvasRect.top + canvas.scrollTop) / zoom;
+  isBoxSelecting = true;
+  clearSelection();
+  const sb = selectBoxEl();
+  sb.style.display = 'block';
+  sb.style.left = boxStart.x+'px'; sb.style.top = boxStart.y+'px';
+  sb.style.width = '0'; sb.style.height = '0';
+});
+
+// ── MULTI-BAR HELPERS ─────────────────────────────────────────────────────────
+function updateMultiBar() {
+  const bar = document.getElementById('multiBar');
+  const count = document.getElementById('multiCount');
+  if (selectedNodes.size > 1) {
+    bar.classList.add('visible');
+    count.textContent = `${selectedNodes.size} blocks selected`;
+  } else {
+    bar.classList.remove('visible');
+  }
+  // Update visual selection state on all nodes
+  nodes.forEach(nd => {
+    const el = document.getElementById('node-'+nd.id);
+    if (!el) return;
+    if (selectedNodes.has(nd.id)) {
+      el.classList.add('selected');
+      el.style.outlineColor = nd.color;
+    } else {
+      el.classList.remove('selected');
+      el.style.outlineColor = '';
+    }
+  });
+}
+
+function clearSelection() {
+  selectedNodes.clear();
+  updateMultiBar();
+}
+
+function deleteSelected() {
+  if (selectedNodes.size === 0) return;
+  pushUndo();
+  selectedNodes.forEach(nid => {
+    nodes = nodes.filter(n => n.id !== nid);
+    connections = connections.filter(c => c.from !== nid && c.to !== nid);
+    document.getElementById('node-'+nid)?.remove();
+  });
+  selectedNodes.clear();
+  renderConnections();
+  updateMultiBar();
+  scheduleSave();
+}
+
+function duplicateSelected() {
+  if (selectedNodes.size === 0) return;
+  pushUndo();
+  const newIds = [];
+  selectedNodes.forEach(nid => {
+    const nd = nodes.find(n => n.id === nid);
+    if (!nd) return;
+    const copy = JSON.parse(JSON.stringify(nd));
+    copy.id = 'n'+Date.now()+Math.random().toString(36).slice(2,6);
+    copy.x += 260; copy.y += 40;
+    nodes.push(copy);
+    renderNode(copy);
+    newIds.push(copy.id);
+  });
+  // Switch selection to new copies
+  selectedNodes.clear();
+  newIds.forEach(id => selectedNodes.add(id));
+  updateMultiBar();
+  scheduleSave();
+}
+function toggleConnectMode() {
+  connectMode = !connectMode;
+  const btn = document.getElementById('connectModeBtn');
+  btn.style.color = connectMode ? 'var(--gold)' : '';
+  btn.style.borderColor = connectMode ? 'var(--gold)' : '';
+  canvas.style.cursor = connectMode ? 'crosshair' : 'default';
+}
+
+let connectSourcePort = 'bottom';
+
+function getPortXY(nd, port) {
+  const el = document.getElementById('node-'+nd.id);
+  const h = el ? el.offsetHeight : 200;
+  const w = 240;
+  switch(port) {
+    case 'top':    return {x: nd.x + w/2, y: nd.y};
+    case 'bottom': return {x: nd.x + w/2, y: nd.y + h};
+    case 'left':   return {x: nd.x,       y: nd.y + h/2};
+    case 'right':  return {x: nd.x + w,   y: nd.y + h/2};
+    default:       return {x: nd.x + w/2, y: nd.y + h};
+  }
+}
+
+function autoTargetPort(fromPort) {
+  // When dropping on a node, pick a sensible target port opposite the source
+  switch(fromPort) {
+    case 'bottom': return 'top';
+    case 'top':    return 'bottom';
+    case 'right':  return 'left';
+    case 'left':   return 'right';
+    default:       return 'top';
+  }
+}
+
+function startConnect(e, nid, port) {
+  e.stopPropagation(); e.preventDefault();
+  connectSource = nid;
+  connectSourcePort = port || 'bottom';
+  const nd = nodes.find(n => n.id === nid);
+  const {x, y} = getPortXY(nd, connectSourcePort);
+  tempLine = document.createElementNS('http://www.w3.org/2000/svg','path');
+  tempLine.setAttribute('class','conn-temp');
+  tempLine.setAttribute('d', `M${x},${y} L${x},${y}`);
+  svg.appendChild(tempLine);
+}
+
+function updateTempLine(e) {
+  if (!connectSource || !tempLine) return;
+  const nd = nodes.find(n => n.id === connectSource);
+  const {x:x1, y:y1} = getPortXY(nd, connectSourcePort);
+  const rect = inner.getBoundingClientRect();
+  const x2 = (e.clientX - rect.left) / zoom;
+  const y2 = (e.clientY - rect.top) / zoom;
+  tempLine.setAttribute('d', makePathByPorts(x1, y1, connectSourcePort, x2, y2, null));
+}
+
+inner.addEventListener('mouseup', e => {
+  if (!connectSource) return;
+  const target = e.target.closest('.node');
+  if (target && target.id !== 'node-'+connectSource) {
+    const toId = target.id.replace('node-','');
+    const toPort = e.target.dataset.port || autoTargetPort(connectSourcePort);
+    const exists = connections.find(c => c.from===connectSource && c.to===toId && c.fromPort===connectSourcePort);
+    if (!exists) {
+      pushUndo();
+      const connId = 'c'+Date.now();
+      connections.push({
+        id: connId,
+        from: connectSource, to: toId,
+        fromPort: connectSourcePort, toPort,
+        label: ''
+      });
+      renderConnections();
+      scheduleSave();
+      showConnLabelEditor(connId);
+    }
+  }
+  if (tempLine) { try { svg.removeChild(tempLine); } catch(e){} tempLine = null; }
+  connectSource = null;
+  // Always exit connect mode after completing (or cancelling) a connection draw
+  if (connectMode) toggleConnectMode();
+});
+
+// ── COLLAPSE / EXPAND ─────────────────────────────────────────────────────────
+function toggleCollapse(e, nid) {
+  e.stopPropagation();
+  const nd = nodes.find(n => n.id === nid);
+  nd.collapsed = !nd.collapsed;
+  const el = document.getElementById('node-'+nid);
+  el.classList.toggle('collapsed', nd.collapsed);
+  const btn = el.querySelector('.collapse-btn');
+  if (btn) { btn.textContent = nd.collapsed ? '▶' : '▼'; btn.title = nd.collapsed ? 'Expand' : 'Collapse'; }
+  renderConnections();
+  scheduleSave();
+}
+
+function toggleSection(nid, tid) {
+  const nd = nodes.find(n => n.id === nid);
+  const tab = nd.tabs.find(t => t.id === tid);
+  if (!tab) return;
+  tab.expanded = tab.expanded === false ? true : false;
+  const el = document.getElementById('ts-'+nid+'-'+tid);
+  if (el) el.classList.toggle('open', tab.expanded !== false);
+  renderConnections();
+  scheduleSave();
+}
+function switchTab(nid, tid) {
+  const nd = nodes.find(n => n.id === nid);
+  nd.activeTab = tid;
+  const el = document.getElementById('node-'+nid);
+  el.querySelectorAll('.tab-btn:not(.add-tab)').forEach((b,i) => {
+    b.classList.toggle('active', nd.tabs[i]?.id === tid);
+    b.style.borderBottomColor = nd.tabs[i]?.id === tid ? nd.color : 'transparent';
+    b.style.color = nd.tabs[i]?.id === tid ? '' : '#64748b';
+  });
+  el.querySelectorAll('.tab-content').forEach(tc => {
+    tc.classList.toggle('active', tc.id === `tc-${nid}-${tid}`);
+  });
+  scheduleSave();
+}
+
+function addTab(nid) {
+  showAddTabModal(nid);
+}
+
+let pendingTabNodeId = null;
+let pendingTabType = 'steps';
+let pendingRenameNid = null;
+let pendingRenameTid = null;
+
+function showAddTabModal(nid) {
+  pendingTabNodeId = nid;
+  pendingTabType = 'steps';
+  document.getElementById('newTabName').value = '';
+  selectTabType('steps');
+  document.getElementById('addTabModal').classList.add('open');
+  setTimeout(() => document.getElementById('newTabName').focus(), 50);
+}
+
+function selectTabType(type) {
+  pendingTabType = type;
+  const steps = document.getElementById('tabTypeSteps');
+  const kpi   = document.getElementById('tabTypeKpi');
+  if (type === 'steps') {
+    steps.style.borderColor='var(--gold)'; steps.style.background='rgba(212,168,83,.1)'; steps.style.color='var(--gold)';
+    kpi.style.borderColor='var(--border2)'; kpi.style.background='var(--s2)'; kpi.style.color='var(--muted)';
+  } else {
+    kpi.style.borderColor='var(--gold)'; kpi.style.background='rgba(212,168,83,.1)'; kpi.style.color='var(--gold)';
+    steps.style.borderColor='var(--border2)'; steps.style.background='var(--s2)'; steps.style.color='var(--muted)';
+  }
+}
+
+function closeTabModal() {
+  document.getElementById('addTabModal').classList.remove('open');
+}
+
+function confirmAddTab() {
+  const label = document.getElementById('newTabName').value.trim();
+  if (!label) return;
+  const nd = nodes.find(n => n.id === pendingTabNodeId);
+  if (!nd) return;
+  const tid = 'tab-'+Date.now();
+  const tab = pendingTabType === 'kpi'
+    ? {id:tid, label, steps:[], kpis:[{id:'k'+Date.now(), label:'Metric', val:''}]}
+    : {id:tid, label, steps:[{id:'s'+Date.now(), text:''}]};
+  pushUndo();
+  nd.tabs.push(tab);
+  nd.activeTab = tid;
+  rerenderNode(pendingTabNodeId);
+  closeTabModal();
+  scheduleSave();
+}
+
+function renameTab(nid, tid) {
+  const nd = nodes.find(n => n.id === nid);
+  const tab = nd.tabs.find(t => t.id === tid);
+  if (!tab) return;
+  pendingRenameNid = nid;
+  pendingRenameTid = tid;
+  document.getElementById('renameTabInput').value = tab.label;
+  document.getElementById('renameTabModal').classList.add('open');
+  setTimeout(() => document.getElementById('renameTabInput').focus(), 50);
+}
+
+function confirmRenameTab() {
+  const val = document.getElementById('renameTabInput').value.trim();
+  if (!val) return;
+  const nd = nodes.find(n => n.id === pendingRenameNid);
+  const tab = nd?.tabs.find(t => t.id === pendingRenameTid);
+  if (tab) tab.label = val;
+  document.getElementById('renameTabModal').classList.remove('open');
+  rerenderNode(pendingRenameNid);
+  scheduleSave();
+}
+
+function deleteTab(nid, tid) {
+  const nd = nodes.find(n => n.id === nid);
+  if (nd.tabs.length <= 1) return; // can't delete last tab
+  pushUndo();
+  nd.tabs = nd.tabs.filter(t => t.id !== tid);
+  if (nd.activeTab === tid) nd.activeTab = nd.tabs[0].id;
+  rerenderNode(nid);
+  scheduleSave();
+}
+
+// ── STEPS ─────────────────────────────────────────────────────────────────────
+function addStep(nid, tid) {
+  const nd = nodes.find(n => n.id === nid);
+  const tab = nd.tabs.find(t => t.id === tid);
+  const sid = 's'+Date.now();
+  tab.steps.push({id:sid, text:''});
+  const container = document.getElementById('steps-'+nid+'-'+tid);
+  const div = document.createElement('div');
+  div.innerHTML = renderStep(nid, tid, {id:sid, text:''});
+  const item = div.firstElementChild;
+  container.appendChild(item);
+  item.querySelector('.step-text').focus();
+  scheduleSave();
+}
+
+function deleteStep(nid, tid, sid) {
+  const nd = nodes.find(n => n.id === nid);
+  const tab = nd.tabs.find(t => t.id === tid);
+  tab.steps = tab.steps.filter(s => s.id !== sid);
+  document.getElementById('si-'+sid)?.remove();
+  scheduleSave();
+}
+
+function updateStepText(nid, tid, sid, val) {
+  const nd = nodes.find(n => n.id === nid);
+  const tab = nd.tabs.find(t => t.id === tid);
+  const step = tab.steps.find(s => s.id === sid);
+  if (step) step.text = val;
+  scheduleSave();
+}
+
+// Step drag-to-reorder
+let stepDragSrc = null;
+function stepDragStart(e, nid, tid, sid) {
+  stepDragSrc = {nid, tid, sid};
+  e.dataTransfer.effectAllowed = 'move';
+}
+function stepDrop(e, nid, tid, sid) {
+  if (!stepDragSrc || stepDragSrc.nid !== nid || stepDragSrc.tid !== tid || stepDragSrc.sid === sid) return;
+  e.preventDefault();
+  const nd = nodes.find(n => n.id === nid);
+  const tab = nd.tabs.find(t => t.id === tid);
+  const fromIdx = tab.steps.findIndex(s => s.id === stepDragSrc.sid);
+  const toIdx = tab.steps.findIndex(s => s.id === sid);
+  const [item] = tab.steps.splice(fromIdx, 1);
+  tab.steps.splice(toIdx, 0, item);
+  // Re-render step list
+  const container = document.getElementById('steps-'+nid+'-'+tid);
+  container.innerHTML = tab.steps.map(s => renderStep(nid, tid, s)).join('');
+  stepDragSrc = null;
+  scheduleSave();
+}
+
+// ── KPIs ──────────────────────────────────────────────────────────────────────
+function addKpi(nid, tid) {
+  const nd = nodes.find(n => n.id === nid);
+  const tab = nd.tabs.find(t => t.id === tid);
+  if (!tab.kpis) tab.kpis = [];
+  const kid = 'k'+Date.now();
+  tab.kpis.push({id:kid, label:'New KPI', val:''});
+  rerenderTabContent(nid, tid);
+  scheduleSave();
+}
+function deleteKpi(nid, tid, kid) {
+  const nd = nodes.find(n => n.id === nid);
+  const tab = nd.tabs.find(t => t.id === tid);
+  tab.kpis = tab.kpis.filter(k => k.id !== kid);
+  rerenderTabContent(nid, tid);
+  scheduleSave();
+}
+function updateKpiLabel(nid, tid, kid, val) {
+  const nd = nodes.find(n => n.id === nid);
+  const tab = nd.tabs.find(t => t.id === tid);
+  const kpi = tab.kpis.find(k => k.id === kid);
+  if (kpi) kpi.label = val;
+  scheduleSave();
+}
+function updateKpiVal(nid, tid, kid, val) {
+  const nd = nodes.find(n => n.id === nid);
+  const tab = nd.tabs.find(t => t.id === tid);
+  const kpi = tab.kpis.find(k => k.id === kid);
+  if (kpi) kpi.val = val;
+  scheduleSave();
+}
+
+// ── NODE EDIT ─────────────────────────────────────────────────────────────────
+function editNodeName(e, nid) {
+  e.stopPropagation();
+  const nameEl = document.getElementById('node-'+nid)?.querySelector('.node-name');
+  if (!nameEl) return;
+  nameEl.focus();
+  const range = document.createRange();
+  const sel = window.getSelection();
+  range.selectNodeContents(nameEl);
+  range.collapse(false);
+  sel.removeAllRanges();
+  sel.addRange(range);
+}
+
+function saveNodeName(nid, el) {
+  const nd = nodes.find(n => n.id === nid);
+  nd.name = el.textContent.trim();
+  scheduleSave();
+}
+function saveNodeSub(nid, el) {
+  const nd = nodes.find(n => n.id === nid);
+  nd.sub = el.textContent.trim();
+  scheduleSave();
+}
+
+function rerenderNode(nid) {
+  const nd = nodes.find(n => n.id === nid);
+  const old = document.getElementById('node-'+nid);
+  if (old) old.remove();
+  renderNode(nd);
+  renderConnections();
+}
+
+function rerenderTabContent(nid, tid) {
+  const nd = nodes.find(n => n.id === nid);
+  const tab = nd.tabs.find(t => t.id === tid);
+  const el = document.getElementById('tc-'+nid+'-'+tid);
+  if (el) el.outerHTML = renderTabContent(nd, tab);
+}
+
+function duplicateNode(nid) {
+  const nd = nodes.find(n => n.id === nid);
+  const copy = JSON.parse(JSON.stringify(nd));
+  copy.id = 'n'+Date.now();
+  copy.x += 260; copy.y += 30;
+  nodes.push(copy);
+  renderNode(copy);
+  scheduleSave();
+}
+
+function deleteNode(nid) {
+  pushUndo();
+  nodes = nodes.filter(n => n.id !== nid);
+  connections = connections.filter(c => c.from !== nid && c.to !== nid);
+  document.getElementById('node-'+nid)?.remove();
+  renderConnections();
+  selectedNodes.delete(nid);
+  updateMultiBar();
+  scheduleSave();
+}
+
+// ── ADD NODE MODAL ────────────────────────────────────────────────────────────
+function showAddNode(x, y) {
+  pendingEditId = null;
+  document.getElementById('newNodeName').value = '';
+  document.getElementById('newNodeSub').value = '';
+  selectedEmoji = '🏗️';
+  selectedModalColor = activeColor;
+  document.getElementById('modalTitle').textContent = 'Add Workflow Block';
+  // Setup emoji grid
+  const emojis = ['🏗️','🏡','🔄','💰','📣','🏛️','🚛','👔','🔑','📊','📋','✅','🎯','🔧','💼','📈','🤝','🏠','💡','⚡'];
+  document.getElementById('emojiGrid').innerHTML = emojis.map(e =>
+    `<span class="emoji-opt ${e==='🏗️'?'sel':''}" onclick="pickEmoji(this,'${e}')">${e}</span>`
+  ).join('');
+  document.querySelectorAll('.modal-color').forEach(c => {
+    c.classList.toggle('sel', c.dataset.c === activeColor);
+  });
+  document.getElementById('addNodeModal').classList.add('open');
+  document.getElementById('newNodeName').focus();
+  // Store drop position
+  pendingEditId = {x: x || 300 + Math.random()*200, y: y || 200 + Math.random()*200};
+}
+
+function closeModal() {
+  document.getElementById('addNodeModal').classList.remove('open');
+}
+
+function pickEmoji(el, emoji) {
+  selectedEmoji = emoji;
+  document.querySelectorAll('.emoji-opt').forEach(e => e.classList.remove('sel'));
+  el.classList.add('sel');
+}
+
+function pickModalColor(el) {
+  selectedModalColor = el.dataset.c;
+  document.querySelectorAll('.modal-color').forEach(e => e.classList.remove('sel'));
+  el.classList.add('sel');
+}
+
+function confirmAddNode() {
+  const name = document.getElementById('newNodeName').value.trim();
+  if (!name) { document.getElementById('newNodeName').focus(); return; }
+  const sub = document.getElementById('newNodeSub').value.trim();
+  const pos = typeof pendingEditId === 'object' && pendingEditId?.x ? pendingEditId : {x:300, y:300};
+  pushUndo();
+  const nd = {
+    id: 'n'+Date.now(),
+    x: pos.x, y: pos.y,
+    emoji: selectedEmoji,
+    name: name.toUpperCase(),
+    sub,
+    color: selectedModalColor,
+    tabs: [
+      {id:'t1', label:'Steps', steps:[{id:'s1', text:'Add your first step...'}]},
+      {id:'t2', label:'Notes', steps:[{id:'s2', text:''}]},
+      {id:'t3', label:'KPIs', steps:[], kpis:[{id:'k1', label:'Metric', val:''}]}
+    ],
+    activeTab:'t1'
+  };
+  nodes.push(nd);
+  renderNode(nd);
+  closeModal();
+  scheduleSave();
+  // Scroll to new node
+  setTimeout(() => {
+    const el = document.getElementById('node-'+nd.id);
+    el?.scrollIntoView({behavior:'smooth', block:'center'});
+  }, 100);
+}
+
+// ── COLOR CHIP ────────────────────────────────────────────────────────────────
+function setActiveColor(el) {
+  activeColor = el.dataset.color;
+  document.querySelectorAll('.color-chip').forEach(c => c.classList.remove('active'));
+  el.classList.add('active');
+}
+
+// ── CONTEXT MENU ──────────────────────────────────────────────────────────────
+function onCanvasRightClick(e) {
+  e.preventDefault();
+  ctxPos = {
+    x: (e.clientX - canvas.getBoundingClientRect().left + canvas.scrollLeft) / zoom,
+    y: (e.clientY - canvas.getBoundingClientRect().top + canvas.scrollTop) / zoom
+  };
+  const menu = document.getElementById('ctxMenu');
+  menu.style.left = e.clientX + 'px';
+  menu.style.top = e.clientY + 'px';
+  menu.classList.add('open');
+}
+
+function ctxAddNode() {
+  closeCtx();
+  showAddNode(ctxPos.x - 120, ctxPos.y);
+}
+
+function ctxAddNote() {
+  closeCtx();
+  const nd = {
+    id:'n'+Date.now(), x:ctxPos.x-100, y:ctxPos.y,
+    emoji:'📝', name:'NOTE', sub:'Double-click to edit',
+    color:'#64748b',
+    tabs:[{id:'t1', label:'Notes', steps:[{id:'s1', text:'Add note here...'}]}],
+    activeTab:'t1'
+  };
+  nodes.push(nd);
+  renderNode(nd);
+  scheduleSave();
+}
+
+function ctxSelectAll() {
+  closeCtx();
+  nodes.forEach(n => selectedNodes.add(n.id));
+  updateMultiBar();
+}
+
+function ctxDeleteSelected() {
+  closeCtx();
+  deleteSelected();
+}
+
+function closeCtx() {
+  document.getElementById('ctxMenu').classList.remove('open');
+}
+
+document.addEventListener('click', () => closeCtx());
+document.addEventListener('keydown', e => {
+  if (e.key==='Escape') { closeCtx(); closeModal(); closeTabModal(); document.getElementById('renameTabModal').classList.remove('open'); connectMode=false; clearSelection(); }
+  if ((e.ctrlKey||e.metaKey) && e.key==='z') { e.preventDefault(); undo(); }
+  if (e.key==='Delete' && selectedNodes.size > 0) { deleteSelected(); }
+  if (e.key==='Enter') {
+    if (document.getElementById('addTabModal').classList.contains('open')) confirmAddTab();
+    if (document.getElementById('renameTabModal').classList.contains('open')) confirmRenameTab();
+  }
+});
+
+// ── RESET VIEW ────────────────────────────────────────────────────────────────
+function resetView() {
+  canvas.scrollTo({left:600, top:0, behavior:'smooth'});
+}
+
+// ── ZOOM (scroll) ─────────────────────────────────────────────────────────────
+canvas.addEventListener('wheel', e => {
+  if (!e.ctrlKey && !e.metaKey) return;
+  e.preventDefault();
+  zoom = Math.min(2, Math.max(0.4, zoom - e.deltaY * 0.001));
+  inner.style.transform = `scale(${zoom})`;
+  inner.style.transformOrigin = '0 0';
+}, {passive:false});
+
+// ── INIT ──────────────────────────────────────────────────────────────────────
+loadData();
+setTimeout(() => canvas.scrollTo({left:500, top:0}), 300);
+</script>
+</body>
+</html>
