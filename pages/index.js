@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import Head from 'next/head';
+import { supabase } from '../lib/supabase';
 
 export default function Home() {
   useEffect(() => {
@@ -100,33 +101,77 @@ export default function Home() {
       { id: 'c6', from: 'n5', to: 'n3', label: 'Cleanouts' },
     ];
 
-    // ── STORAGE (localStorage) ─────────────────────────────────────────────────
+    // ── STORAGE (Supabase primary, localStorage fallback) ─────────────────────
     async function loadData() {
-      try {
-        const stored = localStorage.getItem('sutton-workflow-v2');
-        if (stored) {
-          const d = JSON.parse(stored);
-          nodes = d.nodes || JSON.parse(JSON.stringify(DEFAULT_NODES));
-          connections = d.connections || JSON.parse(JSON.stringify(DEFAULT_CONNECTIONS));
-          nodeIdCounter = d.counter || 10;
-        } else {
-          nodes = JSON.parse(JSON.stringify(DEFAULT_NODES));
-          connections = JSON.parse(JSON.stringify(DEFAULT_CONNECTIONS));
+      let loaded = false;
+
+      // 1 — Try Supabase (shared across devices)
+      if (supabase) {
+        try {
+          const { data, error } = await supabase
+            .from('workflow_data')
+            .select('nodes, connections, counter')
+            .eq('id', 'singleton')
+            .maybeSingle();
+          if (error) throw error;
+          if (data) {
+            nodes = data.nodes?.length ? data.nodes : JSON.parse(JSON.stringify(DEFAULT_NODES));
+            connections = data.connections?.length ? data.connections : JSON.parse(JSON.stringify(DEFAULT_CONNECTIONS));
+            nodeIdCounter = data.counter || 10;
+            loaded = true;
+          }
+        } catch (e) {
+          console.warn('[Supabase] load failed, falling back to localStorage:', e.message);
         }
-      } catch (e) {
+      }
+
+      // 2 — Fall back to localStorage (offline / Supabase not configured)
+      if (!loaded) {
+        try {
+          const stored = localStorage.getItem('sutton-workflow-v2');
+          if (stored) {
+            const d = JSON.parse(stored);
+            nodes = d.nodes || JSON.parse(JSON.stringify(DEFAULT_NODES));
+            connections = d.connections || JSON.parse(JSON.stringify(DEFAULT_CONNECTIONS));
+            nodeIdCounter = d.counter || 10;
+            loaded = true;
+          }
+        } catch (e) {
+          console.warn('[localStorage] load failed:', e.message);
+        }
+      }
+
+      // 3 — First-time defaults
+      if (!loaded) {
         nodes = JSON.parse(JSON.stringify(DEFAULT_NODES));
         connections = JSON.parse(JSON.stringify(DEFAULT_CONNECTIONS));
       }
+
       renderAll();
     }
 
     async function saveAll() {
+      const payload = { nodes, connections, counter: nodeIdCounter };
+
+      // Always mirror to localStorage for instant reload / offline resilience
       try {
-        localStorage.setItem('sutton-workflow-v2', JSON.stringify({ nodes, connections, counter: nodeIdCounter }));
-        const badge = document.getElementById('savedBadge');
-        badge.classList.add('show');
-        setTimeout(() => badge.classList.remove('show'), 2000);
-      } catch (e) { console.log('Save failed', e); }
+        localStorage.setItem('sutton-workflow-v2', JSON.stringify(payload));
+      } catch (_) {}
+
+      // Push to Supabase when configured
+      if (supabase) {
+        try {
+          const { error } = await supabase
+            .from('workflow_data')
+            .upsert({ id: 'singleton', ...payload, updated_at: new Date().toISOString() });
+          if (error) throw error;
+        } catch (e) {
+          console.warn('[Supabase] save failed:', e.message);
+        }
+      }
+
+      const badge = document.getElementById('savedBadge');
+      if (badge) { badge.classList.add('show'); setTimeout(() => badge.classList.remove('show'), 2000); }
     }
 
     function scheduleSave() {
@@ -789,7 +834,16 @@ export default function Home() {
       });
       document.getElementById('addNodeModal').classList.add('open');
       setTimeout(() => document.getElementById('newNodeName').focus(), 50);
-      pendingEditId = { x: x || 300 + Math.random() * 200, y: y || 200 + Math.random() * 200 };
+
+      // Place node at center of whatever part of the canvas the user is looking at
+      if (x !== undefined && y !== undefined) {
+        pendingEditId = { x, y };
+      } else {
+        const rect = canvas.getBoundingClientRect();
+        const cx = (canvas.scrollLeft + rect.width / 2) / zoom;
+        const cy = (canvas.scrollTop + rect.height / 2) / zoom;
+        pendingEditId = { x: Math.max(20, Math.round(cx - 120)), y: Math.max(20, Math.round(cy - 80)) };
+      }
     }
 
     function closeModal() { document.getElementById('addNodeModal').classList.remove('open'); }
@@ -830,7 +884,17 @@ export default function Home() {
       renderNode(nd);
       closeModal();
       scheduleSave();
-      setTimeout(() => document.getElementById('node-' + nd.id)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 100);
+      // Scroll the canvas so the new node is centered in the viewport
+      // (scrollIntoView is unreliable inside overflow:auto + CSS transform containers)
+      setTimeout(() => {
+        if (document.getElementById('node-' + nd.id)) {
+          canvas.scrollTo({
+            left: Math.max(0, nd.x * zoom - canvas.clientWidth / 2 + 120),
+            top: Math.max(0, nd.y * zoom - canvas.clientHeight / 2 + 80),
+            behavior: 'smooth'
+          });
+        }
+      }, 50);
     }
 
     // ── MULTI-SELECT ──────────────────────────────────────────────────────────
